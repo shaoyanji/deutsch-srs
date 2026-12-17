@@ -3,18 +3,28 @@
 A keyboard-first terminal app for learning German with spaced repetition.
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Go](https://img.shields.io/badge/go-1.21+-blue.svg)
+![Go](https://img.shields.io/badge/go-1.23.0+-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-linux%20%7C%20macos%20%7C%20windows-lightgrey.svg)
 
 ## Features
 
 - **Terminal UI**: Fast, keyboard-driven interface built with [Bubble Tea](https://github.com/charmbracelet/bubbletea)
-- **Spaced Repetition**: SM-2-like scheduler based on forgetting curve research
+- **Spaced Repetition**: Schedules reviews using per-card stability and difficulty
 - **Local-First**: SQLite database stored locally; no account or internet required
-- **Import/Export**: YAML and CSV support for deck management
+- **Import/Export**: Import YAML, CSV and TSV; export CSV from the TUI
 - **AnkiConnect Compatible**: Optional backend for Anki integration (read-only scheduling)
 
 ## Installation
+
+The TUI seeds the starter German deck when the local database has no cards.
+It reads `./decks/starter.yaml` relative to the working directory, not the
+binary. The file is not built in: if the database has no cards and the file
+is missing, startup fails. Run from the checkout root, save
+[`decks/starter.yaml`](https://raw.githubusercontent.com/shaoyanji/deutsch-srs/main/decks/starter.yaml)
+under `decks/` in your working directory, or pass `-starter` the path to the
+file, as shown in Quick Start below. Use `-starter=""` to start without
+seeding. A local database that already contains cards and the Anki backends
+do not need the starter file.
 
 ### From GitHub Releases
 
@@ -27,20 +37,22 @@ Download the latest binary for your platform from the [releases page](https://gi
 | macOS (Apple Silicon) | `deutsch-srs-darwin-arm64` |
 | Windows (amd64) | `deutsch-srs-windows-amd64.exe` |
 
-**Linux/macOS:**
+With the starter file in place, run the downloaded binary. For example, on
+Linux (amd64):
+
 ```bash
-chmod +x deutsch-srs-<platform>
-./deutsch-srs-<platform>
+chmod +x deutsch-srs-linux-amd64
+./deutsch-srs-linux-amd64
 ```
 
 **Windows:**
 ```powershell
-deutsch-srs-windows-amd64.exe
+.\deutsch-srs-windows-amd64.exe
 ```
 
 ### From Source
 
-Requires Go 1.21 or later:
+Requires Go 1.23.0 or later:
 
 ```bash
 git clone https://github.com/shaoyanji/deutsch-srs.git
@@ -51,21 +63,30 @@ go build -o deutsch-srs ./cmd/deutsch-srs
 
 ### Using Go Install
 
+With Go 1.23.0 or later, install the TUI and make sure Go's binary directory
+(`go env GOBIN`, or `$(go env GOPATH)/bin` if unset) is on your `PATH`:
+
 ```bash
 go install github.com/shaoyanji/deutsch-srs/cmd/deutsch-srs@latest
-deutsch-srs
 ```
+
+Run `deutsch-srs` from the checkout root or provide the starter file as shown
+below.
 
 ## Quick Start
 
+These examples assume `deutsch-srs` is on your `PATH`. For a binary you built
+in the checkout, use `./deutsch-srs` instead.
+
 ```bash
-# Start with default settings (creates deutsch-srs.db in current directory)
+# Start from the checkout root (creates deutsch-srs.db in that directory)
 deutsch-srs
 
-# Or specify a custom database path
-deutsch-srs -db ~/.deutsch-srs/my-decks.db
+# From outside the checkout, point to the starter file explicitly
+deutsch-srs -starter /path/to/deutsch-srs/decks/starter.yaml \
+  -db "$HOME/.deutsch-srs/my-decks.db"
 
-# Use with AnkiConnect (optional)
+# Use with Anki desktop running the AnkiConnect add-on (optional)
 deutsch-srs -backend anki -anki-url http://127.0.0.1:8765
 
 # Pull from a self-hosted anki-sync-server (read-only)
@@ -73,7 +94,54 @@ DEUTSCH_SRS_SYNC_PASS=… deutsch-srs -backend anki-sync \
   -sync-url http://anki.frieren.lan -sync-user devji
 ```
 
-On first run with the `-starter` flag (default: `./decks/starter.yaml`), the app seeds a starter German deck if the database is empty.
+## Headless CLI
+
+The local-management CLI is built separately. From the checkout root, build
+it as `deutsch-srs-cli` (`make build` and `make install` only build or install
+the TUI):
+
+```bash
+go build -o deutsch-srs-cli ./cmd/cli
+./deutsch-srs-cli decks
+```
+
+On Windows, build with `-o deutsch-srs-cli.exe` and run `.\deutsch-srs-cli.exe`.
+To use the commands below as written, put the binary in a directory on your
+`PATH`; otherwise invoke it by path. `go install ./cmd/cli` would name the
+binary `cli`, not `deutsch-srs-cli`.
+
+The CLI defaults to `~/.local/share/deutsch-srs/deutsch-srs.db`, which is
+different from the TUI default. To work on your TUI database, set
+`DEUTSCH_SRS_DB` to the same path you pass to the TUI's `-db`:
+
+```bash
+export DEUTSCH_SRS_DB="$HOME/.deutsch-srs/my-decks.db"
+deutsch-srs-cli decks
+```
+
+The CLI does not seed by default. Set `DEUTSCH_SRS_STARTER` to a starter YAML
+path if you want to seed a database with no cards. `fetch` does not open a
+database at all.
+
+```text
+deutsch-srs-cli
+├── due [--deck NAME] [--limit N]
+├── show CARD_ID
+├── answer CARD_ID GRADE
+├── add --deck NAME --front F --back B [--tags t1,t2]
+├── stats
+├── decks
+├── search QUERY
+├── import FILE... [--deck NAME] [--format auto|csv|tsv|yaml]
+│   [--dry-run] [--allow-duplicates]
+├── limit [--deck NAME] [--new-per-day N]
+└── fetch [--out DIR] [--only a1,a2] [--force] [--check]
+```
+
+For scripted reviews, `due` lists due cards, `show` displays the front of a
+due card, and `answer` records a grade (`1` again, `2` hard, `3` good,
+`4` easy). The TUI's daily new-card cap applies to its review queue, not
+the CLI's `due` command.
 
 ## Usage
 
@@ -95,28 +163,29 @@ On first run with the `-starter` flag (default: `./decks/starter.yaml`), the app
 | `j` / `↓` | Move down |
 | `k` / `↑` | Move up |
 | `Enter` | Select / Confirm |
-| `Tab` | Switch mode |
+| `Tab` | Switch mode outside Add and Search |
+| `s` / `a` / `t` | Open Search / Add / Stats when not typing in a field |
 | `Esc` | Go back |
 
 #### Review
 | Key | Action |
 |-----|--------|
 | `Space` | Reveal answer |
-| `1` | Again (reset, show soon) |
+| `1` | Again (reduce stability and show again in the session) |
 | `2` | Hard |
 | `3` | Good |
 | `4` | Easy |
-| `b` | Bury — out of today's queue, back tomorrow, schedule untouched |
-| `x` | Suspend — hidden until unsuspended, schedule untouched |
+| `b` | Bury — remove from the session and set due time to 24 hours from now (local mode) |
+| `x` | Suspend — hidden until unsuspended |
 | `u` | Undo the last grade, bury or suspend |
 | `r` | Read the rule this card tests |
 
-Bury and suspend are deliberately not grades: a card you cannot face today
-should not be scored as a lapse, so neither action moves the interval, ease or
-repetition count. `u` is the way back out of all three — it restores the card's
-stored state, puts it back in its slot in the session, and takes a grade back
-out of today's review count and the review log. The last 50 actions are
-undoable, as long as the session lasts.
+In local mode, bury and suspend are deliberately not grades: they do not
+change the interval, ease or repetition count. `u` undoes any of these three
+actions: it restores the card's stored state and puts it back in its slot. If
+you undo a grade, it is also removed from the review log and no longer counts
+toward today's new-card allowance. You can undo up to 50 actions in the
+current batch; loading a new batch clears the undo history.
 
 `r` opens the card a drill points at: authored decks tag a drill with
 `req-<key>` and the rule it tests with `id-<key>`, so the pair is resolved by tag
@@ -126,8 +195,8 @@ the panel before it leaves the deck.
 #### Global
 | Key | Action |
 |-----|--------|
-| `?` | Toggle help |
-| `q` | Quit |
+| `?` | Toggle help when not typing in a field |
+| `q` | Quit when not typing in a field |
 | `Ctrl+C` | Force quit |
 
 ### Adding Cards
@@ -139,7 +208,8 @@ In **Add** mode, fill in the fields:
 4. Tags (comma-separated)
 5. IO command (optional, for import/export)
 
-Press `Enter` on the Tags field to submit. Use `Tab` to navigate between fields.
+Press `Enter` on the Tags field to submit. Use `Tab` and `Shift+Tab` to
+navigate between fields.
 
 ### Import/Export
 
@@ -147,18 +217,19 @@ Import accepts YAML, CSV and TSV, and works out which one it is looking at:
 
 - **Format** comes from the file extension, or is sniffed from the content
   (`.yaml`/`.yml`, `.csv`, `.tsv`, `.txt`, anything else).
-- **Delimiter** is sniffed per file, so comma, semicolon and tab separated
-  lists all load (`Hund;dog` is a valid two-column deck).
-- **Header rows** are recognised by name (`front`/`wort`/`vorn`, `back`/
+- **Delimiter** is sniffed for CSV (comma, semicolon or tab), and TSV uses tabs.
+  `Hund;dog` is a valid two-column deck.
+- **Header rows** are recognised by name (`front`/`wort`/`vorderseite`, `back`/
   `übersetzung`/`bedeutung`, `deck`, `tags`, `note_type`), so the columns may
   appear in any order. With no header, the layout is
   `deck,front,back,note_type,tags`, and a two-column file becomes `front,back`.
 - **Re-importing is safe**: a card already in the deck (same deck, same front,
   case-insensitive) is skipped rather than duplicated.
 
-From the TUI, use the IO command field in **Add** mode:
+In the local TUI, type one of these commands in the IO command field in
+**Add** mode and press `Enter`:
 
-```yaml
+```text
 import csv ./meine-liste.csv
 import yaml ./my-deck.yaml
 export csv ./export.csv
@@ -170,22 +241,22 @@ From the CLI, for bulk loads and scripting:
 # Import one or more files; already-present cards are skipped
 deutsch-srs-cli import ./meine-liste.csv ./redemittel.tsv
 
-# Override the deck name, or preview without writing
+# Set the default deck and preview without committing imported cards
 deutsch-srs-cli import ./liste.txt --deck "B2 Wortschatz" --dry-run
 
-# Allow genuine duplicates instead of skipping them
+# Allow cards already in the database (duplicates within one file are still skipped)
 deutsch-srs-cli import ./liste.csv --allow-duplicates
 ```
 
 The CLI prints a summary (`added`, `skipped`, `invalid`) instead of every card
-id, and writes the whole file in one transaction.
+ID, and writes each file in its own transaction. `--deck` overrides the YAML
+deck name or supplies a default for delimited rows without a deck name.
 
 ### Search
 
-Search runs against an SQLite FTS5 index over the card front, back, tags and
-deck name, so it costs the same on a 200-card deck and a 77,000-card one (about
-2 ms against a scanned 100 ms, measured on the 77k word deck). Every query word
-matches as a prefix: `hund` finds `Hund` and `Hundehütte`, but not `Dachshund`.
+Local search uses an SQLite FTS5 index over the card front, back, tags and deck
+name instead of scanning every card. Every query word matches as a prefix:
+`hund` finds `Hund` and `Hundehütte`, but not `Dachshund`.
 
 Whole words rank above prefixes, so `haus` puts `Haus` before `Hausschlüssel`
 rather than leaving the order to bm25, which scores both the same. Umlauts are
@@ -199,7 +270,7 @@ does not rebuild it.
 
 | File | Cards | Contents | In git |
 |------|-------|----------|--------|
-| `decks/starter.yaml` | 6 | A handful of first sentences, seeded on first run | yes |
+| `decks/starter.yaml` | 6 | First sentences, seeded by default in the TUI when the local database has no cards | yes |
 | `decks/wortschatz-a1.yaml` | 214 | Vocabulary, frequency ranks 1-600 | fetched |
 | `decks/wortschatz-a2.yaml` | 467 | Vocabulary, frequency ranks 601-1500 | fetched |
 | `decks/wortschatz-b1.yaml` | 762 | Vocabulary, frequency ranks 1501-3000 | fetched |
@@ -232,9 +303,11 @@ deutsch-srs-cli fetch --check          # verify the local copies, no network
 deutsch-srs-cli import ~/.local/share/deutsch-srs/decks/wortschatz-a1.yaml
 ```
 
+A set `XDG_DATA_HOME` changes the default download directory to
+`$XDG_DATA_HOME/deutsch-srs/decks`. `--check` verifies all four files.
 A copy that already matches its checksum is skipped, so re-running is free;
-`--force` re-downloads. The starter deck is compiled in, so the app works on a
-fresh clone with no fetch at all.
+`--force` re-downloads. The starter deck is checked into the repository as a
+YAML file, so a fresh checkout needs no fetch to use it.
 
 `decks/b2-schreiben.yaml` covers the writing subtest (30 minutes, at least 150
 words, 45 points): the exam facts and the three rating criteria, the four
@@ -274,7 +347,7 @@ for lvl in a1 a2 b1 b2; do
 done
 
 # Load it; re-running is safe
-deutsch-srs-cli import ./wortschatz-b1.yaml
+deutsch-srs-cli import ./decks/wortschatz-b1.yaml
 ```
 
 Regenerating publishes a new deck, so the gist needs the new file and the
@@ -323,13 +396,13 @@ files them as nouns, and the rank they would inherit belongs to the particle.
 |------|---------|-------------|
 | `-backend` | `local` | Backend mode: `local`, `anki` or `anki-sync` |
 | `-db` | `./deutsch-srs.db` | Path to SQLite database |
-| `-starter` | `./decks/starter.yaml` | Path to starter deck YAML |
+| `-starter` | `./decks/starter.yaml` | Starter deck YAML for a local database with no cards (empty string disables seeding) |
 | `-anki-url` | `http://127.0.0.1:8765` | AnkiConnect URL (anki mode only) |
 | `-sync-url` | - | anki-sync-server base URL, e.g. `http://anki.frieren.lan` |
 | `-sync-user` | - | sync server username |
 | `-sync-pass-file` | - | file holding the sync password (`DEUTSCH_SRS_SYNC_PASS` otherwise) |
-| `-sync-cache` | user cache dir | where the downloaded collection is kept |
-| `-new-per-day` | `20` | Unseen cards a deck introduces per day (`0` = none) |
+| `-sync-cache` | `deutsch-srs/<host>.anki2` under the user cache directory | Path to the downloaded collection file |
+| `-new-per-day` | `20` | Default number of unseen cards a local deck introduces per day (`0` = none) |
 | `-version` | - | Print version info and exit |
 
 ### Anki sync server (read-only)
@@ -355,13 +428,14 @@ when the URL is unset.
 
 ### Daily new cards
 
-A review session is due reviews first, then unseen cards - but only as many
+A local review session is due reviews first, then unseen cards - but only as many
 new ones as the deck allows per day. That is what keeps a 70,000-card word
 list usable: you get the backlog you have actually learned plus a fixed dose
 of new material, not 70,000 cards at once.
 
-The app default is 20 new cards per deck per day (`-new-per-day`). Per-deck
-settings live in the database, so they survive a restart:
+The TUI defaults to 20 new cards per deck per day, or the value passed to
+`-new-per-day`. The CLI uses 20 when reporting a deck with no saved limit.
+Per-deck settings override these defaults and survive a restart:
 
 ```bash
 # What is each deck set to, and how much of today's allowance is used?
@@ -371,7 +445,7 @@ deutsch-srs-cli limit
 deutsch-srs-cli limit --deck "Wortschatz B2" --new-per-day 8
 ```
 
-When a batch of 50 cards is finished, `enter` loads the next one instead of
+When a batch of up to 50 cards is finished, `enter` loads the next one instead of
 sending you back to the deck list. Once reviews are done and the day's new
 cards are used, the review screen says so.
 
@@ -382,10 +456,10 @@ deck: basics
 cards:
   - front: Guten Morgen
     back: Good morning
-    tags: greeting,basics
+    tags: [greeting, basics]
   - front: Danke
     back: Thank you
-    tags: basics
+    tags: [basics]
 ```
 
 ## Architecture
@@ -393,18 +467,20 @@ cards:
 ```
 deutsch-srs
 ├── cmd/deutsch-srs/      # Main entry point
-├── cmd/cli/              # Headless CLI (import, search, decks, limit)
+├── cmd/cli/              # Headless CLI (see command tree above)
 ├── cmd/wordlist/         # Builds A1-B2 decks from kaikki + a frequency list
 ├── internal/
 │   ├── app/              # App lifecycle
 │   ├── ui/               # Bubble Tea TUI
-│   ├── backend/          # Local & AnkiConnect backends
+│   ├── backend/          # Backend interface and local backend
 │   ├── store/            # SQLite persistence and the FTS5 search index
 │   ├── srs/              # Spaced repetition scheduler
-│   ├── anki/             # AnkiConnect client
+│   ├── anki/             # AnkiConnect client and backend
 │   ├── anksync/          # anki-sync-server client (pull only) + collection reader
 │   ├── wordlist/         # kaikki/frequency join, sense cleaning
-│   └── importexport/     # YAML/CSV helpers
+│   ├── deckfetch/        # Fetches and verifies generated decks
+│   ├── importexport/     # YAML and delimited file helpers
+│   └── version/          # Version and build metadata
 └── decks/                # Bundled decks (starter vocabulary, B2 telc writing)
 ```
 
@@ -440,12 +516,23 @@ make build-macos
 make build-windows
 ```
 
+### Checking the documentation site
+
+GitHub Pages renders this README using `scripts/render-readme.py`. To run the
+same render and artifact check locally:
+
+```bash
+python -m pip install markdown==3.7
+python scripts/render-readme.py
+test -s dist/index.html
+```
+
 ## Limitations
 
-- **Anki Mode**: Read-only scheduling; does not write review state back to Anki
+- **AnkiConnect Mode**: Does not support grading; adding cards, burying and suspending use AnkiConnect
 - **anki-sync Mode**: Pull only; downloads the server's collection and never pushes reviews back
 - **Scheduler**: Uses per-card stability/difficulty model; not exact Anki algorithm parity
-- **Import/Export**: Intentionally narrow scope (simple YAML/CSV only)
+- **Import/Export**: Local backend only; imports YAML, CSV and TSV and exports CSV
 
 ## Project Status
 
@@ -456,7 +543,7 @@ make build-windows
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) for details.
+MIT License - see [LICENSE](https://github.com/shaoyanji/deutsch-srs/blob/main/LICENSE) for details.
 
 ## Acknowledgments
 
